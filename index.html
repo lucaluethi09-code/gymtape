@@ -25,15 +25,17 @@
 <nav aria-label="Ansicht">
   <button data-tab="songs" aria-current="page"><i aria-hidden="true">曲</i>Songs</button>
   <button data-tab="lists"><i aria-hidden="true">巻</i>Playlists</button>
+  <button data-tab="stats"><i aria-hidden="true">録</i>Statistik</button>
 </nav>
 <main>
   <p id="hint" class="hint" hidden></p>
   <div id="tools">
     <input id="search" type="search" placeholder="Song suchen" aria-label="Song suchen" autocomplete="off">
-    <button id="shuffleAll" class="line">Zufällig</button>
+    <button id="shuffleAll" class="line">Smart mischen</button>
   </div>
   <ul id="list"></ul>
   <div id="empty" hidden></div>
+  <div id="stats" hidden></div>
 </main>
 
 <section id="mini" hidden>
@@ -47,8 +49,9 @@
   <canvas id="art" aria-hidden="true"></canvas>
   <button id="close" class="icon" aria-label="Player schliessen"></button>
   <span class="seal" id="sceneSeal" aria-hidden="true"></span>
+  <button id="restTime" aria-label="Satzpause stoppen" hidden></button>
   <div id="panel">
-    <div class="info"><div class="cover" id="bigCover"></div><div><h2 id="pTitle"></h2><p id="pArtist"></p></div></div>
+    <div class="info"><div class="cover" id="bigCover"></div><div><h2 id="pTitle"></h2><p id="pArtist"></p></div><button id="heart" class="icon" aria-label="Favorit" aria-pressed="false"></button><button id="more" class="icon" aria-label="Mehr"></button></div>
     <div class="seek"><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position"><div><span id="cur">0:00</span><span id="dur">0:00</span></div></div>
     <div class="ctl">
       <button id="shuffle" class="icon" aria-label="Zufällig" aria-pressed="false"></button>
@@ -57,12 +60,14 @@
       <button id="next" class="icon" aria-label="Nächster Song"></button>
       <button id="repeat" class="icon" aria-label="Wiederholen"></button>
     </div>
+    <div class="extra"><button id="tempo"><small>Tempo</small><b>1×</b></button><button id="restBtn"><small>Timer</small><b>Satzpause</b></button><button id="queueBtn"><small>Liste</small><b>Als Nächstes</b></button></div>
   </div>
 </section>
 
 <dialog id="dlg"><form method="dialog" id="dlgBody"></form></dialog>
 <div id="toast" role="status" hidden></div>
 <script src="scene.js"></script>
+<script src="extras.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
