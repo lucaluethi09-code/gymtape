@@ -11,7 +11,6 @@ const I = {
   down: svg('M4.6 8L12 15.4 19.4 8l1.4 1.4L12 18.2 3.2 9.4z'),
   more: svg('M5 10a2 2 0 110 4 2 2 0 010-4zM12 10a2 2 0 110 4 2 2 0 010-4zM19 10a2 2 0 110 4 2 2 0 010-4z')
 };
-const PLATES = ['#e8483b', '#3f7fd6', '#e9b93a', '#3f9e63'];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const time = s => { s = Math.floor(s || 0); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
@@ -82,13 +81,14 @@ const toggle = () => audio.paused ? audio.play().catch(() => {}) : audio.pause()
 const prev = () => { if (audio.currentTime > 4) audio.currentTime = 0; else go(step(-1)); };
 audio.onended = () => { if (repeat === 'off' && pos === queue.length - 1) return go(0, false); go(step(1)); };
 function playState() {
-  const p = !audio.paused; document.body.classList.toggle('playing', p);
+  const p = !audio.paused; art.playing = hero.playing = p;
   for (const b of ['play', 'miniPlay']) { $(b).innerHTML = p ? I.pause : I.play; $(b).ariaLabel = p ? 'Pause' : 'Abspielen'; }
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = p ? 'playing' : 'paused';
 }
 audio.onplay = audio.onpause = playState;
 audio.ontimeupdate = () => {
   const d = isFinite(audio.duration) ? audio.duration : 0, q = d ? audio.currentTime / d : 0;
+  art.progress = q; $('seek').style.setProperty('--p', (seeking ? $('seek').value / 10 : q * 100) + '%');
   $('miniBar').style.transform = `scaleX(${q})`; $('dur').textContent = time(d);
   if (!seeking) { $('seek').value = q * 1000; $('cur').textContent = time(audio.currentTime); }
 };
@@ -103,15 +103,12 @@ if ('mediaSession' in navigator) for (const [k, f] of Object.entries({
 })) try { navigator.mediaSession.setActionHandler(k, f); } catch {}
 
 /* ---------- Anzeige ---------- */
-function cover(n, s) {
-  n.classList.toggle('pic', !!s.cover); n.style.backgroundImage = s.cover ? `url(${s.cover})` : '';
-  n.style.setProperty('--c', PLATES[[...s.id].reduce((a, c) => a + c.charCodeAt(0), 0) % 4]); return n;
-}
+function cover(n, s) { n.style.backgroundImage = `url("${s.cover || mon(s.id)}")`; return n; }
 function showCurrent() {
   const s = current(); $('mini').hidden = !s; if (!s) { $('player').hidden = true; return; }
   $('miniTitle').textContent = $('pTitle').textContent = s.title;
   $('miniArtist').textContent = $('pArtist').textContent = s.artist || '';
-  cover($('miniCover'), s); cover($('bigCover'), s);
+  cover($('miniCover'), s); cover($('bigCover'), s); paintPlayer();
   document.querySelectorAll('li[data-id]').forEach(l => l.classList.toggle('on', l.dataset.id === s.id));
   if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({
     title: s.title, artist: s.artist || 'Gymtape', artwork: [{ src: s.cover || new URL('icon-512.png', location.href).href, sizes: s.cover ? '400x400' : '512x512' }] });
@@ -130,7 +127,7 @@ const viewIds = () => {
 function render() {
   const inLists = tab === 'lists' && !openList, ul = $('list'); ul.replaceChildren();
   $('heading').textContent = openList ? openList.name : inLists ? 'Playlists' : 'Songs';
-  $('back').hidden = !openList; $('add').textContent = openList ? 'Songs wählen' : inLists ? 'Neue Playlist' : 'Importieren';
+  $('back').hidden = !openList; $('add').textContent = openList ? 'Songs wählen' : inLists ? 'Neue Playlist' : 'Song holen';
   document.querySelectorAll('nav button').forEach(b => b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   const ids = inLists ? [] : viewIds(), source = openList ? openList.ids.length : songs.size;
   $('tools').hidden = inLists || !source;
@@ -153,7 +150,7 @@ function render() {
     const [h, p] = inLists ? ['Noch keine Playlist', 'Mach z.B. eine fürs Aufwärmen und eine für schwere Sätze.']
       : source ? ['Nichts gefunden', 'Kein Song passt zu dieser Suche.']
       : openList ? ['Playlist ist leer', 'Tippe oben auf «Songs wählen».']
-      : ['Noch keine Songs', 'Tippe auf «Importieren» und wähle MP3s oder gesicherte Videos vom Handy.'];
+      : ['Noch keine Songs', 'Tippe auf «Song holen» und füge einen TikTok-Link ein oder wähle Dateien vom Handy.'];
     e.replaceChildren(el('h2', { textContent: h }), el('p', { textContent: p }));
   }
 }
@@ -176,6 +173,7 @@ const guard = p => p.catch(() => toast('Speichern hat nicht geklappt'));
 
 function songMenu(s) {
   const n = [item('Umbenennen', () => editSong(s)), item('Zu Playlist hinzufügen', () => pickList(s))];
+  if (s.link) n.push(item('In TikTok öffnen', () => window.open(s.link, '_blank', 'noopener')));
   if (openList) n.push(item('Aus dieser Playlist entfernen', () => { openList.ids = openList.ids.filter(i => i !== s.id); guard(put('lists', openList)); render(); }));
   n.push(item('Song löschen', () => dialog(`«${s.title}» löschen?`, [el('p', { textContent: 'Der Song verschwindet aus der App. Deine Originaldatei bleibt.' })], 'Löschen', () => guard(delSong(s))), 'danger'));
   dialog(s.title, n);
@@ -247,7 +245,7 @@ function probe(blob, video) {
     m.src = u; m.load();
   });
 }
-async function importFiles(files) {
+async function importFiles(files, meta) {
   const added = [], failed = []; let full = false;
   for (const [i, f] of files.entries()) {
     toast(`Importiere ${i + 1} von ${files.length}…`, true);
@@ -255,35 +253,84 @@ async function importFiles(files) {
       const type = f.type || TYPES[f.name.split('.').pop().toLowerCase()] || 'audio/mpeg', buf = await f.arrayBuffer();
       const p = await probe(new Blob([buf], { type }), type.startsWith('video'));
       if (p.bad) { failed.push(f.name); continue; }
-      const s = { id: uid(), title: f.name.replace(/\.[^.]+$/, '').replace(/_/g, ' ').trim() || 'Song', artist: '', dur: p.dur, cover: p.cover, added: Date.now() + i };
+      const s = { id: uid(), title: (files.length === 1 && meta && meta.title) || f.name.replace(/\.[^.]+$/, '').replace(/_/g, ' ').trim() || 'Song', artist: (meta && meta.artist) || '', link: (meta && meta.link) || '', dur: p.dur, cover: p.cover, added: Date.now() + i };
       await tx(['songs', 'files'], 'readwrite', t => { t.objectStore('files').put({ id: s.id, buf, type }); t.objectStore('songs').put(s); });
       songs.set(s.id, s); added.push(s);
     } catch (e) { failed.push(f.name); if (e && e.name === 'QuotaExceededError') { full = true; break; } }
   }
   render();
   toast(full ? 'Speicher ist voll, nicht alles wurde importiert' : failed.length ? `${added.length} importiert, nicht lesbar: ${failed.join(', ')}` : added.length === 1 ? 'Song importiert' : `${added.length} Songs importiert`);
-  if (added.length === 1) editSong(added[0]);
+  if (added.length === 1 && !(meta && meta.title)) editSong(added[0]);
   try { navigator.storage.persist(); } catch {}
 }
 
+/* ---------- TikTok-Link ---------- */
+let pending = null;
+const tiktokUrl = t => { const m = String(t).match(/https:\/\/[^\s]+/); if (!m) return null; try { const u = new URL(m[0]); return /(^|\.)tiktok\.com$/.test(u.hostname) ? u : null; } catch { return null; } };
+async function linkInfo(u) {
+  const out = { title: '', artist: '', link: u.origin + u.pathname };
+  const sound = u.pathname.match(/\/music\/(.+)-\d+/), user = u.pathname.match(/\/@([^/]+)/);
+  if (sound) { try { out.title = decodeURIComponent(sound[1]).replace(/-/g, ' '); } catch {} return out; }
+  if (user) out.artist = '@' + user[1];
+  const stop = new AbortController(), t = setTimeout(() => stop.abort(), 6000);
+  try { // offizielle TikTok-Schnittstelle: liefert Titel und Ersteller, keinen Ton
+    const j = await (await fetch('https://www.tiktok.com/oembed?url=' + encodeURIComponent(out.link), { signal: stop.signal, credentials: 'omit', referrerPolicy: 'no-referrer' })).json();
+    out.title = String(j.title || '').replace(/[#@]\S+/g, '').replace(/\s+/g, ' ').trim().slice(0, 60); out.artist = String(j.author_name || out.artist);
+  } catch {} finally { clearTimeout(t); }
+  return out;
+}
+const btn = (text, cls, fn) => { const b = el('button', { type: 'button', className: cls, textContent: text }); b.onclick = fn; return b; };
+const pickFiles = meta => { pending = meta; $('dlg').close(); $('file').click(); };
+function getSong() {
+  const i = el('input', { type: 'url', placeholder: 'https://vm.tiktok.com/…', autocomplete: 'off' });
+  const use = async v => { const u = tiktokUrl(v); if (!u) return toast('Das ist kein TikTok-Link'); $('dlg').close(); toast('Lese den Link…', true); const m = await linkInfo(u); $('toast').hidden = true; fromLink(m); };
+  const paste = btn('TikTok-Link einfügen', 'solid wide', async () => { let v = ''; try { v = await navigator.clipboard.readText(); } catch {} if (tiktokUrl(v)) use(v); else { i.focus(); toast('Kein TikTok-Link kopiert. Du kannst ihn auch ins Feld tippen.'); } });
+  const f = el('label', {}, 'Oder Link hier eintragen', i); i.onchange = () => i.value && use(i.value);
+  dialog('Song holen', [paste, f, btn('Videos oder MP3s wählen', 'line wide', () => pickFiles(null))]);
+}
+function fromLink(m) {
+  const [a, t] = field('Titel', m.title), [b, r] = field('Künstler (optional)', m.artist);
+  const open = el('a', { className: 'line wide', href: m.link, target: '_blank', rel: 'noopener', textContent: '1. In TikTok öffnen' });
+  dialog('Fast geschafft', [a, b, el('p', { textContent: 'In TikTok: Teilen → Video sichern. Schon gesichert? Dann direkt zu Schritt 2.' }), open,
+    btn('2. Gesichertes Video wählen', 'solid wide', () => pickFiles({ title: t.value.trim(), artist: r.value.trim(), link: m.link }))]);
+}
+
+/* ---------- Bilder ---------- */
+const hero = new Scene($('heroArt'), true), art = new Scene($('art'), false);
+function paintHero() { const h = new Date().getHours(); hero.resize(); hero.set(h >= 19 || h < 6 ? 'mond' : 'sonne', 21); hero.active = true; }
+function paintPlayer() {
+  const s = current(); if (!s || $('player').hidden) return;
+  const th = themeFor(s.id); art.resize($('panel').offsetTop); art.set(th, hash(s.id)); art.active = true; $('sceneSeal').textContent = THEMES[th].kanji;
+}
+let lastFrame = 0;
+function loop(now) {
+  requestAnimationFrame(loop); const dt = now - lastFrame; if (dt < 30) return; lastFrame = now;
+  if (document.hidden) return;
+  if (!$('player').hidden) art.frame(Math.min(.1, dt / 1000)); else if (scrollY < 260) hero.frame(Math.min(.1, dt / 1000));
+}
+addEventListener('resize', () => { paintHero(); paintPlayer(); });
+// Wischen im Bild: links/rechts wechselt den Song, runter schliesst den Player
+let sx, sy; $('art').onpointerdown = e => { sx = e.clientX; sy = e.clientY; };
+$('art').onpointerup = e => { const x = e.clientX - sx, y = e.clientY - sy; if (Math.abs(x) > 60 && Math.abs(x) > Math.abs(y)) x < 0 ? go(step(1)) : go(step(-1)); else if (y > 80) $('close').click(); };
+
 /* ---------- Bedienung ---------- */
 $('close').innerHTML = I.down; $('prev').innerHTML = I.prev; $('next').innerHTML = $('miniNext').innerHTML = I.next; $('shuffle').innerHTML = I.shuffle;
-$('add').onclick = () => openList ? chooseSongs(openList) : tab === 'lists' ? newList() : $('file').click();
-$('file').onchange = async e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) { $('add').disabled = true; try { await importFiles(f); } finally { $('add').disabled = false; } } };
+$('add').onclick = () => openList ? chooseSongs(openList) : tab === 'lists' ? newList() : getSong();
+$('file').onchange = async e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) { $('add').disabled = true; try { const m = pending; pending = null; await importFiles(f, m); } finally { $('add').disabled = false; } } };
 $('back').onclick = () => { openList = null; $('search').value = ''; render(); };
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => { tab = b.dataset.tab; openList = null; $('search').value = ''; render(); });
 $('search').oninput = render;
 $('shuffleAll').onclick = () => { const ids = viewIds(); if (ids.length) { shuffle = true; modes(); playFrom(ids); } };
 $('play').onclick = $('miniPlay').onclick = toggle;
 $('next').onclick = $('miniNext').onclick = () => go(step(1)); $('prev').onclick = prev;
-$('miniOpen').onclick = () => { $('player').hidden = false; $('close').focus({ preventScroll: true }); }; $('close').onclick = () => { $('player').hidden = true; };
+$('miniOpen').onclick = () => { $('player').hidden = false; paintPlayer(); $('close').focus({ preventScroll: true }); }; $('close').onclick = () => { $('player').hidden = true; art.active = false; };
 $('shuffle').onclick = () => setShuffle(!shuffle);
 $('repeat').onclick = () => { repeat = { off: 'all', all: 'one', one: 'off' }[repeat]; modes(); save(); };
-$('seek').oninput = () => { seeking = true; $('cur').textContent = time($('seek').value / 1000 * (audio.duration || 0)); };
+$('seek').oninput = () => { seeking = true; $('seek').style.setProperty('--p', $('seek').value / 10 + '%'); $('cur').textContent = time($('seek').value / 1000 * (audio.duration || 0)); };
 $('seek').onchange = () => { if (isFinite(audio.duration)) audio.currentTime = $('seek').value / 1000 * audio.duration; seeking = false; };
 
 (async () => {
-  playState(); modes();
+  paintHero(); requestAnimationFrame(loop); playState(); modes();
   if (!(matchMedia('(display-mode: standalone)').matches || navigator.standalone)) {
     $('hint').hidden = false; $('hint').textContent = 'Zuerst installieren: Teilen → «Zum Home-Bildschirm». Importiere Songs erst dort, denn Safari und die installierte App haben getrennte Speicher.';
   }
@@ -296,5 +343,9 @@ $('seek').onchange = () => { if (isFinite(audio.duration)) audio.currentTime = $
     if (o) { shuffle = o.shuffle; repeat = o.repeat; const id = o.queue[o.pos]; queue = o.queue.filter(i => songs.has(i)); order = o.order.filter(i => songs.has(i)); modes(); if (queue.length) go(Math.max(0, queue.indexOf(id)), false); }
   } catch {}
   render();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    const had = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.oncontrollerchange = () => { if (had && audio.paused && !$('dlg').open) location.reload(); };
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
 })();
