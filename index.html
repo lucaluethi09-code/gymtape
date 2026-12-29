@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Gymtape</title>
+<meta name="theme-color" content="#171b22">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Gymtape">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1 id="heading">Songs</h1>
+  <button id="back" class="text" hidden>Zurück</button>
+  <button id="add" class="solid">Importieren</button>
+  <input id="file" type="file" multiple hidden accept="audio/*,video/*,.mp3,.m4a,.aac,.wav,.flac,.mp4,.mov">
+</header>
+<nav aria-label="Ansicht">
+  <button data-tab="songs" aria-current="page">Songs</button>
+  <button data-tab="lists">Playlists</button>
+</nav>
+<main>
+  <p id="hint" class="hint" hidden></p>
+  <div id="tools">
+    <input id="search" type="search" placeholder="Song suchen" aria-label="Song suchen" autocomplete="off">
+    <button id="shuffleAll" class="line">Zufällig</button>
+  </div>
+  <ul id="list"></ul>
+  <div id="empty" hidden></div>
+</main>
+
+<section id="mini" hidden>
+  <button id="miniOpen" aria-label="Player öffnen"><span class="cover" id="miniCover"></span><span class="names"><b id="miniTitle"></b><small id="miniArtist"></small></span></button>
+  <button id="miniPlay" class="icon" aria-label="Abspielen"></button>
+  <button id="miniNext" class="icon" aria-label="Nächster Song"></button>
+  <i id="miniBar"></i>
+</section>
+
+<section id="player" hidden aria-label="Player">
+  <button id="close" class="icon" aria-label="Player schliessen"></button>
+  <div class="cover big" id="bigCover"></div>
+  <div class="info"><h2 id="pTitle"></h2><p id="pArtist"></p></div>
+  <div class="seek"><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position"><div><span id="cur">0:00</span><span id="dur">0:00</span></div></div>
+  <div class="ctl">
+    <button id="shuffle" class="icon" aria-label="Zufällig" aria-pressed="false"></button>
+    <button id="prev" class="icon" aria-label="Vorheriger Song"></button>
+    <button id="play" class="icon main" aria-label="Abspielen"></button>
+    <button id="next" class="icon" aria-label="Nächster Song"></button>
+    <button id="repeat" class="icon" aria-label="Wiederholen"></button>
+  </div>
+</section>
+
+<dialog id="dlg"><form method="dialog" id="dlgBody"></form></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
